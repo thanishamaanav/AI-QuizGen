@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>eplace AI Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>eplace – AI‑powered Item Manager</h1>
+    <section class="prompt-section">
+      <textarea id="prompt" placeholder="Ask Gemini something…" rows="4"></textarea>
+      <button id="sendBtn">Send to Gemini</button>
+    </section>
+    <section class="response-section" id="response"></section>
+    <hr />
+    <section class="items-section">
+      <h2>Items</h2>
+      <ul id="itemsList"></ul>
+    </section>
+  </div>
+
+  <script>
+    async function fetchItems() {
+      const res = await fetch('/api/items');
+      const items = await res.json();
+      const list = document.getElementById('itemsList');
+      list.innerHTML = '';
+      items.forEach(i => {
+        const li = document.createElement('li');
+        li.textContent = `${i.name}: ${i.description || ''}`;
+        list.appendChild(li);
+      });
+    }
+
+    async function sendPrompt() {
+      const prompt = document.getElementById('prompt').value.trim();
+      if (!prompt) return;
+      const res = await fetch('/api/gemini', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt })
+      });
+      const data = await res.json();
+      document.getElementById('response').textContent = data.response || data.error;
+    }
+
+    document.getElementById('sendBtn').addEventListener('click', sendPrompt);
+    fetchItems();
+  </script>
+</body>
+</html>
