@@ -15,7 +15,28 @@ export const generateQuiz = async (req, res, next) => {
       throw new Error('Please provide topic, difficulty, and number of questions');
     }
 
-    const questions = await generateQuestions(topic, difficulty, numberOfQuestions);
+    // Fetch previously asked questions for this topic from MongoDB so they never repeat
+    let previousQuestions = [];
+    if (mongoose.connection.readyState === 1 && req.user?._id) {
+      const pastQuizzes = await Quiz.find({
+        userId: req.user._id,
+        topic: { $regex: new RegExp(`^${topic.trim()}$`, 'i') },
+      })
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .select('questions.question');
+
+      previousQuestions = pastQuizzes
+        .flatMap((q) => (q.questions || []).map((item) => item.question))
+        .filter(Boolean);
+    }
+
+    const questions = await generateQuestions(
+      topic,
+      difficulty,
+      numberOfQuestions,
+      previousQuestions
+    );
 
     const quizData = {
       userId: req.user._id,
@@ -25,7 +46,6 @@ export const generateQuiz = async (req, res, next) => {
       questions,
     };
 
-    // If MongoDB is available, save it. Otherwise, return raw data (fallback).
     if (mongoose.connection.readyState === 1) {
       const quiz = await Quiz.create(quizData);
       res.status(201).json({ success: true, data: quiz });
@@ -90,7 +110,6 @@ export const submitQuiz = async (req, res, next) => {
     const rawQuestions = Array.isArray(quiz.questions) ? quiz.questions : [];
     const totalQuestions = rawQuestions.length;
 
-    // Calculate score & compile detailed breakdown
     const answeredDetails = rawQuestions.map((q, idx) => {
       const qObj = q.toObject ? q.toObject() : q;
       const qIdStr = (qObj._id || qObj.id || idx).toString();
