@@ -1,26 +1,36 @@
+
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import dotenv from 'dotenv';
+
 dotenv.config();
 
-const apiKey = process.env.GEMINI_API_KEY;
-const genAI = new GoogleGenerativeAI(apiKey);
-
-/**
- * Generate a response from Gemini
- * @param {string} prompt - The user prompt.
- * @param {object} [options] - Optional generation parameters.
- * @returns {Promise<string>} The generated text.
- */
 export async function generateGeminiResponse(prompt, options = {}) {
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is missing in backend .env file');
+  }
+
+  if (!prompt || typeof prompt !== 'string') {
+    throw new Error('A valid Gemini prompt is required');
+  }
+
   try {
-    const modelName = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-    const model = genAI.getGenerativeModel({ model: modelName });
+    const genAI = new GoogleGenerativeAI(apiKey);
+
+    const modelName =
+      process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+
+    const model = genAI.getGenerativeModel({
+      model: modelName
+    });
+
     const result = await model.generateContent(prompt, options);
+
     return result.response.text();
-  } catch (err) {
-    console.error(`[Gemini AI] Error calling ${process.env.GEMINI_MODEL || 'gemini-2.5-flash'}:`, err);
-    throw err;
+
+  } catch (error) {
+    console.error('Gemini API Error:', error.message);
+    throw error;
   }
 }
-
-export default { generateGeminiResponse };
