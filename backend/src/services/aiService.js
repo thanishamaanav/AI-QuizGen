@@ -1,6 +1,6 @@
 import { generateGeminiResponse } from '../gemini.js';
 
-// Store recently asked questions per topic in memory so Gemini never repeats them
+// Store recently asked questions per topic in memory
 const recentQuestionsByTopic = new Map();
 
 function getPreviousQuestions(topic) {
@@ -13,16 +13,19 @@ function saveAskedQuestions(topic, newQuestions) {
   const updated = [
     ...existing,
     ...newQuestions.map((q) => q.question.trim()),
-  ].slice(-40); // Keep last 40 questions per topic
+  ].slice(-40);
   recentQuestionsByTopic.set(key, updated);
 }
 
 /**
  * Main AI quiz generation service.
- * Gemini is the primary generator.
- * Existing question library is the backup generator.
  */
-export const generateQuestions = async (topic, difficulty, numQuestions) => {
+export const generateQuestions = async (
+  topic,
+  difficulty,
+  numQuestions,
+  dbPreviousQuestions = []
+) => {
   const cleanTopic = String(topic || '').trim();
   const cleanDifficulty = String(difficulty || 'Medium').trim();
   const count = Number(numQuestions);
@@ -35,10 +38,14 @@ export const generateQuestions = async (topic, difficulty, numQuestions) => {
     throw new Error('Number of questions must be between 1 and 50');
   }
 
-  const previousQuestions = getPreviousQuestions(cleanTopic);
+  const previousQuestions = [
+    ...new Set([...getPreviousQuestions(cleanTopic), ...dbPreviousQuestions]),
+  ];
+
   const avoidanceBlock =
     previousQuestions.length > 0
       ? `\nDO NOT REPEAT OR REPHRASE ANY OF THESE PREVIOUSLY ASKED QUESTIONS:\n${previousQuestions
+          .slice(-30)
           .map((q, i) => `${i + 1}. ${q}`)
           .join('\n')}\n`
       : '';
@@ -154,7 +161,6 @@ STRICT RULES:
       };
     });
 
-    // Save generated questions so next quiz on the same topic won't repeat them
     saveAskedQuestions(cleanTopic, questions);
 
     console.log('Gemini AI quiz generated successfully');
@@ -268,3 +274,4 @@ function generateFallbackQuestions(topic, difficulty, numQuestions) {
       });
     } else {
       result.push({
+
