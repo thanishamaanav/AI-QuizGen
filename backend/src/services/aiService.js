@@ -184,94 +184,23 @@ function shuffleArray(arr) {
 
 function generateFallbackQuestions(topic, difficulty, numQuestions) {
   const cleanTopic = topic.trim();
-  const normalizedTopic = cleanTopic.toLowerCase();
+  const seed = Math.floor(Math.random() * 10000);
+  const result = [];
 
-  const domainLibraries = {
-    react: [
-      {
-        question: 'Which React Hook is primarily used for performing side effects in functional components?',
-        options: ['useState', 'useEffect', 'useMemo', 'useCallback'],
-        correctAnswer: 'useEffect',
-        explanation: 'useEffect lets you perform side effects like data fetching, subscriptions, or manually manipulating the DOM in function components.',
-        difficulty: 'Easy',
-      },
-      {
-        question: "What is the key benefit of React's Virtual DOM reconciliation process?",
-        options: [
-          'It completely avoids browser repaints and reflows',
-          'It computes the minimal set of actual DOM changes using a diffing algorithm',
-          'It forces synchronous server-side rendering for every state update',
-          'It stores all component states in localStorage automatically',
-        ],
-        correctAnswer: 'It computes the minimal set of actual DOM changes using a diffing algorithm',
-        explanation: 'Reconciliation creates an in-memory diff between the previous and new virtual DOM trees to apply only the necessary real DOM mutations efficiently.',
-        difficulty: 'Medium',
-      },
-      {
-        question: 'When should you use `useCallback` instead of a plain inline function in React?',
-        options: [
-          'On every single function to maximize performance unconditionally',
-          'When passing a callback to an optimized child component that relies on reference equality (e.g. React.memo)',
-          'To trigger asynchronous state updates outside the render loop',
-          "To automatically bind 'this' to functional components",
-        ],
-        correctAnswer: 'When passing a callback to an optimized child component that relies on reference equality (e.g. React.memo)',
-        explanation: 'useCallback caches a function definition between renders to prevent unnecessary re-renders of memoized child components expecting stable function references.',
-        difficulty: 'Hard',
-      },
-    ],
-    javascript: [
-      {
-        question: 'What is the output of `typeof NaN` in JavaScript?',
-        options: ["'number'", "'nan'", "'undefined'", "'object'"],
-        correctAnswer: "'number'",
-        explanation: 'In JavaScript, NaN is technically a numeric value according to the IEEE 754 floating-point standard.',
-        difficulty: 'Easy',
-      },
-      {
-        question: 'How does the JavaScript Event Loop handle Promises (Microtasks) vs setTimeout (Macrotasks)?',
-        options: [
-          'Macrotasks always execute before any Microtasks in a tick',
-          'All pending Microtasks are executed immediately after the current call stack completes and before the next Macrotask',
-          'Both tasks execute in parallel on multi-core Web Worker threads',
-          'Microtasks are placed in the Macrotask queue with priority weight',
-        ],
-        correctAnswer: 'All pending Microtasks are executed immediately after the current call stack completes and before the next Macrotask',
-        explanation: 'The microtask queue drains after the current JavaScript execution and before the next task is processed.',
-        difficulty: 'Hard',
-      },
-    ],
-    python: [
-      {
-        question: 'What is the difference between a Python list and a tuple?',
-        options: [
-          'Lists are immutable, whereas tuples are mutable',
-          'Lists are mutable, whereas tuples are immutable',
-          'Tuples can only store integers, while lists can store any object',
-          'Lists use parentheses () and tuples use square brackets []',
-        ],
-        correctAnswer: 'Lists are mutable, whereas tuples are immutable',
-        explanation: 'Lists can be modified, while tuples cannot be changed after creation.',
-        difficulty: 'Easy',
-      },
-    ],
-  };
-
-  let pool = [];
-  for (const [key, questions] of Object.entries(domainLibraries)) {
-    if (normalizedTopic.includes(key)) {
-      pool = shuffleArray(questions);
-      break;
-    }
+  for (let i = 0; i < numQuestions; i++) {
+    result.push({
+      question: `[Q-${seed + i}] Which core concept is essential when working with ${cleanTopic} (${difficulty} level, Item ${i + 1})?`,
+      options: shuffleArray([
+        `Modular architecture and clean state management in ${cleanTopic}`,
+        `Skipping input validation and error handling in ${cleanTopic}`,
+        `Hardcoding sensitive secrets directly inside ${cleanTopic}`,
+        `Disabling logging and testing in ${cleanTopic}`,
+      ]),
+      correctAnswer: `Modular architecture and clean state management in ${cleanTopic}`,
+      explanation: `Modular architecture and proper state management ensure reliable ${cleanTopic} applications.`,
+      difficulty,
+    });
   }
 
-  const result = [];
-  for (let i = 0; i < numQuestions; i++) {
-    if (i < pool.length) {
-      result.push({
-        ...pool[i],
-        options: shuffleArray(pool[i].options),
-      });
-    } else {
-      result.push({
-
+  return result;
+}
