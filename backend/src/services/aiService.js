@@ -1,5 +1,21 @@
-
 import { generateGeminiResponse } from '../gemini.js';
+
+// Store recently asked questions per topic in memory so Gemini never repeats them
+const recentQuestionsByTopic = new Map();
+
+function getPreviousQuestions(topic) {
+  return recentQuestionsByTopic.get(topic.toLowerCase()) || [];
+}
+
+function saveAskedQuestions(topic, newQuestions) {
+  const key = topic.toLowerCase();
+  const existing = recentQuestionsByTopic.get(key) || [];
+  const updated = [
+    ...existing,
+    ...newQuestions.map((q) => q.question.trim()),
+  ].slice(-40); // Keep last 40 questions per topic
+  recentQuestionsByTopic.set(key, updated);
+}
 
 /**
  * Main AI quiz generation service.
@@ -19,20 +35,39 @@ export const generateQuestions = async (topic, difficulty, numQuestions) => {
     throw new Error('Number of questions must be between 1 and 50');
   }
 
+  const previousQuestions = getPreviousQuestions(cleanTopic);
+  const avoidanceBlock =
+    previousQuestions.length > 0
+      ? `\nDO NOT REPEAT OR REPHRASE ANY OF THESE PREVIOUSLY ASKED QUESTIONS:\n${previousQuestions
+          .map((q, i) => `${i + 1}. ${q}`)
+          .join('\n')}\n`
+      : '';
+
+  const focusAngles = [
+    'practical real-world scenarios and edge cases',
+    'core internals, architecture, and under-the-hood behavior',
+    'debugging, troubleshooting, and common pitfalls',
+    'syntax, APIs, methods, and best practices',
+    'performance optimization, security, and design patterns',
+  ];
+  const randomAngle =
+    focusAngles[Math.floor(Math.random() * focusAngles.length)];
+
   console.log(
-    `Generating quiz: ${cleanTopic} | ${cleanDifficulty} | ${count} questions`
+    `Generating quiz: ${cleanTopic} | ${cleanDifficulty} | ${count} questions (Excluding ${previousQuestions.length} previous)`
   );
 
   try {
-    // PRIMARY: Generate questions using Gemini AI
     const prompt = `
 You are an expert educational quiz generator.
 
-Generate exactly ${count} multiple-choice questions.
+Generate exactly ${count} fresh, unique multiple-choice questions.
+Session Seed: ${Date.now()}-${Math.random().toString(36).substring(2, 8)}
 
 Topic: ${cleanTopic}
 Difficulty: ${cleanDifficulty}
-
+Primary Focus Angle: ${randomAngle}
+${avoidanceBlock}
 Return ONLY valid JSON in this exact format:
 
 {
@@ -53,27 +88,25 @@ Return ONLY valid JSON in this exact format:
 }
 
 STRICT RULES:
-1. Generate exactly ${count} questions.
-2. Every question must be relevant to the given topic.
+1. Generate exactly ${count} completely new and unique questions.
+2. Every question must be relevant to "${cleanTopic}" with a focus on ${randomAngle}.
 3. Every question must have exactly four unique options.
 4. Only one option must be correct.
 5. correctAnswer must exactly match one of the four options.
 6. Provide accurate explanations.
-7. Match the requested difficulty level.
-8. Do not repeat questions.
+7. Match the requested difficulty level (${cleanDifficulty}).
+8. Never repeat basic textbook questions if previously asked.
 9. Do not include Markdown, code fences or extra text.
 10. Return valid JSON only.
 `;
 
     const response = await generateGeminiResponse(prompt);
 
-    // Remove Markdown code fences if Gemini includes them
     let cleanedResponse = response
       .replace(/```json/gi, '')
       .replace(/```/g, '')
       .trim();
 
-    // Extract JSON if extra text is returned
     const startIndex = cleanedResponse.indexOf('{');
     const endIndex = cleanedResponse.lastIndexOf('}');
 
@@ -93,7 +126,6 @@ STRICT RULES:
       throw new Error('Gemini returned an incorrect question count');
     }
 
-    // Validate and normalize every question
     const questions = parsed.questions.map((q, index) => {
       if (
         !q ||
@@ -102,7 +134,7 @@ STRICT RULES:
         !Array.isArray(q.options) ||
         q.options.length !== 4 ||
         q.options.some(
-          option => typeof option !== 'string' || !option.trim()
+          (option) => typeof option !== 'string' || !option.trim()
         ) ||
         new Set(q.options).size !== 4 ||
         typeof q.correctAnswer !== 'string' ||
@@ -118,137 +150,121 @@ STRICT RULES:
         options: q.options,
         correctAnswer: q.correctAnswer,
         explanation: q.explanation.trim(),
-        difficulty: cleanDifficulty
+        difficulty: cleanDifficulty,
       };
     });
 
+    // Save generated questions so next quiz on the same topic won't repeat them
+    saveAskedQuestions(cleanTopic, questions);
+
     console.log('Gemini AI quiz generated successfully');
-
     return questions;
-
   } catch (error) {
     console.error('Gemini AI generation failed:', error.message);
     console.warn('Using existing local question library as fallback.');
 
-    // BACKUP: Use existing question libraries
-    return generateFallbackQuestions(
-      cleanTopic,
-      cleanDifficulty,
-      count
-    );
+    return generateFallbackQuestions(cleanTopic, cleanDifficulty, count);
   }
 };
 
-/**
- * Existing local fallback question generator.
- * Used when Gemini is unavailable or returns invalid data.
- */
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 function generateFallbackQuestions(topic, difficulty, numQuestions) {
   const cleanTopic = topic.trim();
   const normalizedTopic = cleanTopic.toLowerCase();
 
-  // Existing curated question libraries
   const domainLibraries = {
     react: [
       {
-        question: "Which React Hook is primarily used for performing side effects in functional components?",
-        options: ["useState", "useEffect", "useMemo", "useCallback"],
-        correctAnswer: "useEffect",
-        explanation: "useEffect lets you perform side effects like data fetching, subscriptions, or manually manipulating the DOM in function components.",
-        difficulty: "Easy"
+        question: 'Which React Hook is primarily used for performing side effects in functional components?',
+        options: ['useState', 'useEffect', 'useMemo', 'useCallback'],
+        correctAnswer: 'useEffect',
+        explanation: 'useEffect lets you perform side effects like data fetching, subscriptions, or manually manipulating the DOM in function components.',
+        difficulty: 'Easy',
       },
       {
         question: "What is the key benefit of React's Virtual DOM reconciliation process?",
         options: [
-          "It completely avoids browser repaints and reflows",
-          "It computes the minimal set of actual DOM changes using a diffing algorithm",
-          "It forces synchronous server-side rendering for every state update",
-          "It stores all component states in localStorage automatically"
+          'It completely avoids browser repaints and reflows',
+          'It computes the minimal set of actual DOM changes using a diffing algorithm',
+          'It forces synchronous server-side rendering for every state update',
+          'It stores all component states in localStorage automatically',
         ],
-        correctAnswer: "It computes the minimal set of actual DOM changes using a diffing algorithm",
-        explanation: "Reconciliation creates an in-memory diff between the previous and new virtual DOM trees to apply only the necessary real DOM mutations efficiently.",
-        difficulty: "Medium"
+        correctAnswer: 'It computes the minimal set of actual DOM changes using a diffing algorithm',
+        explanation: 'Reconciliation creates an in-memory diff between the previous and new virtual DOM trees to apply only the necessary real DOM mutations efficiently.',
+        difficulty: 'Medium',
       },
       {
-        question: "When should you use `useCallback` instead of a plain inline function in React?",
+        question: 'When should you use `useCallback` instead of a plain inline function in React?',
         options: [
-          "On every single function to maximize performance unconditionally",
-          "When passing a callback to an optimized child component that relies on reference equality (e.g. React.memo)",
-          "To trigger asynchronous state updates outside the render loop",
-          "To automatically bind 'this' to functional components"
+          'On every single function to maximize performance unconditionally',
+          'When passing a callback to an optimized child component that relies on reference equality (e.g. React.memo)',
+          'To trigger asynchronous state updates outside the render loop',
+          "To automatically bind 'this' to functional components",
         ],
-        correctAnswer: "When passing a callback to an optimized child component that relies on reference equality (e.g. React.memo)",
-        explanation: "useCallback caches a function definition between renders to prevent unnecessary re-renders of memoized child components expecting stable function references.",
-        difficulty: "Hard"
-      }
+        correctAnswer: 'When passing a callback to an optimized child component that relies on reference equality (e.g. React.memo)',
+        explanation: 'useCallback caches a function definition between renders to prevent unnecessary re-renders of memoized child components expecting stable function references.',
+        difficulty: 'Hard',
+      },
     ],
-
     javascript: [
       {
-        question: "What is the output of `typeof NaN` in JavaScript?",
+        question: 'What is the output of `typeof NaN` in JavaScript?',
         options: ["'number'", "'nan'", "'undefined'", "'object'"],
         correctAnswer: "'number'",
-        explanation: "In JavaScript, NaN is technically a numeric value according to the IEEE 754 floating-point standard.",
-        difficulty: "Easy"
+        explanation: 'In JavaScript, NaN is technically a numeric value according to the IEEE 754 floating-point standard.',
+        difficulty: 'Easy',
       },
       {
-        question: "How does the JavaScript Event Loop handle Promises (Microtasks) vs setTimeout (Macrotasks)?",
+        question: 'How does the JavaScript Event Loop handle Promises (Microtasks) vs setTimeout (Macrotasks)?',
         options: [
-          "Macrotasks always execute before any Microtasks in a tick",
-          "All pending Microtasks are executed immediately after the current call stack completes and before the next Macrotask",
-          "Both tasks execute in parallel on multi-core Web Worker threads",
-          "Microtasks are placed in the Macrotask queue with priority weight"
+          'Macrotasks always execute before any Microtasks in a tick',
+          'All pending Microtasks are executed immediately after the current call stack completes and before the next Macrotask',
+          'Both tasks execute in parallel on multi-core Web Worker threads',
+          'Microtasks are placed in the Macrotask queue with priority weight',
         ],
-        correctAnswer: "All pending Microtasks are executed immediately after the current call stack completes and before the next Macrotask",
-        explanation: "The microtask queue drains after the current JavaScript execution and before the next task is processed.",
-        difficulty: "Hard"
-      }
+        correctAnswer: 'All pending Microtasks are executed immediately after the current call stack completes and before the next Macrotask',
+        explanation: 'The microtask queue drains after the current JavaScript execution and before the next task is processed.',
+        difficulty: 'Hard',
+      },
     ],
-
     python: [
       {
-        question: "What is the difference between a Python list and a tuple?",
+        question: 'What is the difference between a Python list and a tuple?',
         options: [
-          "Lists are immutable, whereas tuples are mutable",
-          "Lists are mutable, whereas tuples are immutable",
-          "Tuples can only store integers, while lists can store any object",
-          "Lists use parentheses () and tuples use square brackets []"
+          'Lists are immutable, whereas tuples are mutable',
+          'Lists are mutable, whereas tuples are immutable',
+          'Tuples can only store integers, while lists can store any object',
+          'Lists use parentheses () and tuples use square brackets []',
         ],
-        correctAnswer: "Lists are mutable, whereas tuples are immutable",
-        explanation: "Lists can be modified, while tuples cannot be changed after creation.",
-        difficulty: "Easy"
-      }
-    ]
+        correctAnswer: 'Lists are mutable, whereas tuples are immutable',
+        explanation: 'Lists can be modified, while tuples cannot be changed after creation.',
+        difficulty: 'Easy',
+      },
+    ],
   };
 
-  // Return existing curated questions when enough are available
+  let pool = [];
   for (const [key, questions] of Object.entries(domainLibraries)) {
-    if (normalizedTopic.includes(key) && questions.length >= numQuestions) {
-      return questions.slice(0, numQuestions).map(q => ({
-        ...q,
-        options: [...q.options],
-        difficulty
-      }));
+    if (normalizedTopic.includes(key)) {
+      pool = shuffleArray(questions);
+      break;
     }
   }
 
-  // Generic backup for other topics
-  const results = [];
-
-  for (let i = 1; i <= numQuestions; i++) {
-    results.push({
-      question: `[Question ${i}] In the context of ${cleanTopic}, which statement best represents a key architectural principle for ${difficulty} level development?`,
-      options: [
-        `Option A for Question ${i}: Applying modular design patterns in ${cleanTopic}`,
-        `Option B for Question ${i}: Coupling business logic directly`,
-        `Option C for Question ${i}: Ignoring error boundaries`,
-        `Option D for Question ${i}: Hardcoding configuration values`
-      ],
-      correctAnswer: `Option A for Question ${i}: Applying modular design patterns in ${cleanTopic}`,
-      explanation: `Modular design is a standard best practice in ${cleanTopic}.`,
-      difficulty
-    });
-  }
-
-  return results;
-}
+  const result = [];
+  for (let i = 0; i < numQuestions; i++) {
+    if (i < pool.length) {
+      result.push({
+        ...pool[i],
+        options: shuffleArray(pool[i].options),
+      });
+    } else {
+      result.push({
