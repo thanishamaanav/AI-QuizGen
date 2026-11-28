@@ -44,6 +44,7 @@ export const protect = async (req, res, next) => {
     const isValidObjectId = mongoose.Types.ObjectId.isValid(decoded.id);
 
     if (isDbConnected && isValidObjectId) {
+      console.log('DB connection state:', mongoose.connection.readyState);
       const user = await User.findById(decoded.id).select('-password');
       if (user) {
         req.user = user;
